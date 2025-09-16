@@ -1,0 +1,184 @@
+version: '3.8'
+
+services:
+  # MongoDB - Banco de Documentos
+  mongodb:
+    image: mongo:7.0
+    container_name: nosql_mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password123
+      MONGO_INITDB_DATABASE: curso_nosql
+    volumes:
+      - mongodb_data:/data/db
+      - ./scripts/mongodb-init.js:/docker-entrypoint-initdb.d/init.js:ro
+    networks:
+      - nosql_network
+
+  # MongoDB Express - Interface Web
+  mongo-express:
+    image: mongo-express:1.0.0
+    container_name: nosql_mongo_express
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    environment:
+      ME_CONFIG_MONGODB_ADMINUSERNAME: admin
+      ME_CONFIG_MONGODB_ADMINPASSWORD: password123
+      ME_CONFIG_MONGODB_SERVER: mongodb
+      ME_CONFIG_BASICAUTH_USERNAME: admin
+      ME_CONFIG_BASICAUTH_PASSWORD: admin123
+    depends_on:
+      - mongodb
+    networks:
+      - nosql_network
+
+  # Redis - Cache e Key-Value
+  redis:
+    image: redis:7.2-alpine
+    container_name: nosql_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes --requirepass redis123
+    volumes:
+      - redis_data:/data
+    networks:
+      - nosql_network
+
+  # Redis Commander - Interface Web
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: nosql_redis_commander
+    restart: unless-stopped
+    ports:
+      - "8082:8081"
+    environment:
+      REDIS_HOSTS: local:redis:6379:0:redis123
+    depends_on:
+      - redis
+    networks:
+      - nosql_network
+
+  # Cassandra - Banco de Colunas
+  cassandra:
+    image: cassandra:4.1
+    container_name: nosql_cassandra
+    restart: unless-stopped
+    ports:
+      - "9042:9042"
+    environment:
+      CASSANDRA_CLUSTER_NAME: CursoNoSQL
+      CASSANDRA_DC: datacenter1
+      CASSANDRA_RACK: rack1
+    volumes:
+      - cassandra_data:/var/lib/cassandra
+    networks:
+      - nosql_network
+
+  # Neo4j - Banco de Grafos
+  neo4j:
+    image: neo4j:5.10
+    container_name: nosql_neo4j
+    restart: unless-stopped
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    environment:
+      NEO4J_AUTH: neo4j/neo4j123
+      NEO4J_PLUGINS: '["apoc"]'
+      NEO4J_dbms_security_procedures_unrestricted: apoc.*
+    volumes:
+      - neo4j_data:/data
+      - neo4j_logs:/logs
+      - neo4j_import:/var/lib/neo4j/import
+      - neo4j_plugins:/plugins
+    networks:
+      - nosql_network
+
+  # Elasticsearch - Search Engine
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.9.0
+    container_name: nosql_elasticsearch
+    restart: unless-stopped
+    ports:
+      - "9200:9200"
+      - "9300:9300"
+    environment:
+      discovery.type: single-node
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+      xpack.security.enabled: false
+      xpack.security.enrollment.enabled: false
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    networks:
+      - nosql_network
+
+  # Kibana - Interface do Elasticsearch
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.9.0
+    container_name: nosql_kibana
+    restart: unless-stopped
+    ports:
+      - "5601:5601"
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      ELASTICSEARCH_USERNAME: elastic
+      ELASTICSEARCH_PASSWORD: elastic
+    depends_on:
+      - elasticsearch
+    networks:
+      - nosql_network
+
+  # Aplicação Node.js
+  app:
+    build: .
+    container_name: nosql_app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: development
+      MONGODB_URI: mongodb://admin:password123@mongodb:27017/curso_nosql?authSource=admin
+      REDIS_URL: redis://:redis123@redis:6379
+      CASSANDRA_HOSTS: cassandra:9042
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USER: neo4j
+      NEO4J_PASSWORD: neo4j123
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+    depends_on:
+      - mongodb
+      - redis
+      - cassandra
+      - neo4j
+      - elasticsearch
+    volumes:
+      - .:/app
+      - /app/node_modules
+    networks:
+      - nosql_network
+
+volumes:
+  mongodb_data:
+    driver: local
+  redis_data:
+    driver: local
+  cassandra_data:
+    driver: local
+  neo4j_data:
+    driver: local
+  neo4j_logs:
+    driver: local
+  neo4j_import:
+    driver: local
+  neo4j_plugins:
+    driver: local
+  elasticsearch_data:
+    driver: local
+
+networks:
+  nosql_network:
+    driver: bridge
